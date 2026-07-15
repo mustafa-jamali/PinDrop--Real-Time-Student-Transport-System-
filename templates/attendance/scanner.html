@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PinDrop QR Scanner</title>
+    <!-- Bootstrap 5 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Html5-Qrcode Scanner Library -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+<body class="bg-light">
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 text-center">
+            <h2 class="mb-4 text-primary fw-bold">PinDrop Attendance Scanner</h2>
+            
+            <!-- Trip Settings Configuration -->
+            <div class="card p-3 mb-4 shadow-sm text-start">
+                <div class="mb-3">
+                    <label for="tripId" class="form-label fw-bold">Trip ID:</label>
+                    <input type="number" id="tripId" class="form-control" placeholder="E.g., 1" value="1">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-bold">Status Type:</label>
+                    <div>
+                        <input type="radio" name="status" value="PICKED" id="picked" checked> <label for="picked" class="me-3">Picked Up</label>
+                        <input type="radio" name="status" value="DROPPED" id="dropped"> <label for="dropped">Dropped Off</label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Camera Scanner Element -->
+            <div class="border rounded bg-white shadow-sm p-3 mb-3" style="min-height: 300px;">
+                <div id="reader" style="width: 100%;"></div>
+            </div>
+
+            <!-- Response Alert logs -->
+            <div id="resultAlert" class="alert d-none" role="alert"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function onScanSuccess(decodedText, decodedResult) {
+        // Scan temporary pause karne ke liye taake ek sath 10 baar request na jaye
+        html5QrcodeScanner.clear();
+
+        const tripId = document.getElementById('tripId').value;
+        const status = document.querySelector('input[name="status"]:checked').value;
+        const alertBox = document.getElementById('resultAlert');
+
+        // Backend API par data bejhna
+        fetch('/attendance/api/mark/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                qr_data: decodedText,
+                trip_id: tripId,
+                status: status
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            alertBox.classList.remove('d-none', 'alert-success', 'alert-danger');
+            
+            if(data.status === 'success') {
+                alertBox.classList.add('alert-success');
+                alertBox.innerText = data.message;
+            } else {
+                alertBox.classList.add('alert-danger');
+                alertBox.innerText = "Error: " + data.message;
+            }
+
+            // 3 seconds baad camera dobara shuru karne ke liye
+            setTimeout(() => {
+                alertBox.classList.add('d-none');
+                startScanner();
+            }, 3000);
+        })
+        .catch(err => {
+            console.error(err);
+            startScanner();
+        });
+    }
+
+    let html5QrcodeScanner;
+    function startScanner() {
+        html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
+        html5QrcodeScanner.render(onScanSuccess);
+    }
+
+    // Initialize scanner on page load
+    startScanner();
+</script>
+</body>
+</html>

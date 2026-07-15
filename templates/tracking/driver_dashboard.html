@@ -9,26 +9,52 @@
 </head>
 <body class="bg-dark text-white">
 
+<nav class="navbar navbar-dark bg-secondary px-3">
+    <span class="navbar-brand mb-0 h1 text-warning">PinDrop Driver Panel</span>
+    <span class="text-white">Welcome, <strong>{% if driver %}{{ driver }}{% else %}{{ request.user.username }}{% endif %}</strong> | 
+        <a href="{% url 'driver_logout' %}" class="btn btn-sm btn-outline-danger ms-2">Logout</a>
+    </span>
+</nav>
+
 <div class="container py-5">
     <div class="row justify-content-center">
         <div class="col-md-6 text-center">
-            <h2 class="mb-4 text-warning fw-bold">Driver Tracking Panel</h2>
             
-            <div class="card bg-secondary text-white p-4 shadow mb-4 text-start">
-                <div class="mb-3">
-                    <label for="tripId" class="form-label fw-bold text-warning">Trip ID:</label>
-                    <input type="number" id="tripId" class="form-control bg-dark text-white border-0" value="1">
-                </div>
+            {% if active_trip %}
+                <h2 class="mb-4 text-warning fw-bold">Active Trip Tracking</h2>
                 
-                <div class="border-top pt-3">
-                    <p class="mb-1"><strong>Status:</strong> <span id="trackingStatus" class="text-danger fw-bold">Stopped</span></p>
-                    <p class="mb-1"><strong>Latitude:</strong> <span id="lblLat">-</span></p>
-                    <p class="mb-1"><strong>Longitude:</strong> <span id="lblLng">-</span></p>
-                    <p class="mb-0"><strong>Speed:</strong> <span id="lblSpeed">0</span> km/h</p>
-                </div>
-            </div>
+                <div class="card bg-secondary text-white p-4 shadow mb-4 text-start border-0">
+                    <div class="mb-3 border-bottom pb-2">
+                        <p class="mb-1 text-warning small fw-bold">ASSIGNED ROUTE</p>
+                        <h4 class="mb-1 text-white">{{ active_trip.route.name }}</h4>
+                        <small class="text-light">{{ active_trip.route.start_point }} ➔ {{ active_trip.route.end_point }}</small>
+                    </div>
 
-            <button id="btnToggle" class="btn btn-success btn-lg w-100 fw-bold shadow">Start Journey & Live Tracking</button>
+                    <div class="mb-3">
+                        <p class="mb-0 text-warning small fw-bold">BUS NUMBER</p>
+                        <p class="mb-1 fw-bold text-white fs-5">{{ active_trip.bus.bus_number }}</p>
+                    </div>
+
+                    <!-- Hidden Trip ID for JS API tracking -->
+                    <input type="hidden" id="tripId" value="{{ active_trip.id }}">
+                    
+                    <div class="border-top pt-3">
+                        <p class="mb-1"><strong>Status:</strong> <span id="trackingStatus" class="text-danger fw-bold">Stopped</span></p>
+                        <p class="mb-1"><strong>Latitude:</strong> <span id="lblLat">-</span></p>
+                        <p class="mb-1"><strong>Longitude:</strong> <span id="lblLng">-</span></p>
+                        <p class="mb-0"><strong>Speed:</strong> <span id="lblSpeed">0</span> km/h</p>
+                    </div>
+                </div>
+
+                <button id="btnToggle" class="btn btn-success btn-lg w-100 fw-bold shadow">Start Journey & Live Tracking</button>
+            
+            {% else %}
+                <div class="alert alert-warning text-center p-4">
+                    <h4 class="fw-bold">No Active Trip Found!</h4>
+                    <p class="mb-0">Aapki profile ke liye filhal koi active schedule nahi banaya gaya. Admin se rabta karein.</p>
+                </div>
+            {% endif %}
+
         </div>
     </div>
 </div>
@@ -37,79 +63,75 @@
     let trackingInterval;
     let isTracking = false;
 
+    // Check if toggle button exists (only exists if active_trip is true)
     const btnToggle = document.getElementById('btnToggle');
-    const trackingStatus = document.getElementById('trackingStatus');
-    const lblLat = document.getElementById('lblLat');
-    const lblLng = document.getElementById('lblLng');
-    const lblSpeed = document.getElementById('lblSpeed');
+    if (btnToggle) {
+        const trackingStatus = document.getElementById('trackingStatus');
+        const lblLat = document.getElementById('lblLat');
+        const lblLng = document.getElementById('lblLng');
+        const lblSpeed = document.getElementById('lblSpeed');
 
-    btnToggle.addEventListener('click', () => {
-        if (!isTracking) {
-            // Tracking Start Karni Hai
-            if (navigator.geolocation) {
-                isTracking = true;
-                btnToggle.innerText = "Stop Journey & Tracking";
-                btnToggle.classList.replace('btn-success', 'btn-danger');
-                trackingStatus.innerText = "Live & Sending Data...";
-                trackingStatus.classList.replace('text-danger', 'text-warning');
-                
-                // Pehli baar फौरन send karega
-                sendCurrentLocation();
-                
-                // Har 10 seconds baad automatic trigger hoga
-                trackingInterval = setInterval(sendCurrentLocation, 10000);
+        btnToggle.addEventListener('click', () => {
+            if (!isTracking) {
+                if (navigator.geolocation) {
+                    isTracking = true;
+                    btnToggle.innerText = "Stop Journey & Tracking";
+                    btnToggle.classList.replace('btn-success', 'btn-danger');
+                    trackingStatus.innerText = "Live & Sending Data...";
+                    trackingStatus.classList.replace('text-danger', 'text-warning');
+                    
+                    sendCurrentLocation();
+                    trackingInterval = setInterval(sendCurrentLocation, 10000);
+                } else {
+                    alert("Aap ka browser GPS location support nahi karta.");
+                }
             } else {
-                alert("Apka browser GPS location support nahi karta.");
+                clearInterval(trackingInterval);
+                isTracking = false;
+                btnToggle.innerText = "Start Journey & Live Tracking";
+                btnToggle.classList.replace('btn-danger', 'btn-success');
+                trackingStatus.innerText = "Stopped";
+                trackingStatus.classList.replace('text-warning', 'text-danger');
             }
-        } else {
-            // Tracking Stop Karni Hai
-            clearInterval(trackingInterval);
-            isTracking = false;
-            btnToggle.innerText = "Start Journey & Live Tracking";
-            btnToggle.classList.replace('btn-danger', 'btn-success');
-            trackingStatus.innerText = "Stopped";
-            trackingStatus.classList.replace('text-warning', 'text-danger');
-        }
-    });
-
-    function sendCurrentLocation() {
-        navigator.geolocation.getCurrentPosition((position) => {
-            const lat = position.coords.latitude;
-            const lng = position.coords.longitude;
-            const speed = position.coords.speed ? (position.coords.speed * 3.6) : 0; // m/s ko km/h mein convert kiya
-
-            // UI Update karein
-            lblLat.innerText = lat.toFixed(6);
-            lblLng.innerText = lng.toFixed(6);
-            lblSpeed.innerText = speed.toFixed(1);
-
-            const tripId = document.getElementById('tripId').value;
-
-            // Backend API par data push karna
-            fetch('/tracking/api/location/update/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    trip_id: tripId,
-                    latitude: lat,
-                    longitude: lng,
-                    speed: speed
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                console.log("Backend Sync:", data);
-            })
-            .catch(err => console.error("Sync Error:", err));
-            
-        }, (error) => {
-            console.error("GPS Error:", error);
-            trackingStatus.innerText = "GPS Error: Check Permissions";
-        }, {
-            enableHighAccuracy: true // Meter level accuracy ke liye
         });
+
+        function sendCurrentLocation() {
+            navigator.geolocation.getCurrentPosition((position) => {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                const speed = position.coords.speed ? (position.coords.speed * 3.6) : 0;
+
+                lblLat.innerText = lat.toFixed(6);
+                lblLng.innerText = lng.toFixed(6);
+                lblSpeed.innerText = speed.toFixed(1);
+
+                const tripId = document.getElementById('tripId').value;
+
+                fetch('/tracking/api/location/update/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        trip_id: tripId,
+                        latitude: lat,
+                        longitude: lng,
+                        speed: speed
+                    })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    console.log("Backend Sync:", data);
+                })
+                .catch(err => console.error("Sync Error:", err));
+                
+            }, (error) => {
+                console.error("GPS Error:", error);
+                trackingStatus.innerText = "GPS Error: Check Permissions";
+            }, {
+                enableHighAccuracy: true
+            });
+        }
     }
 </script>
 </body>

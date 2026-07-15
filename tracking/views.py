@@ -1,68 +1,71 @@
+from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import csrf_exempt
-from routes.models import Trip
-from .models import BusLocation
 import json
 
-@csrf_exempt
-def update_location_api(request):
+# Existing Models Import (Ensure correct paths)
+from routes.models import Trip
+from drivers.models import Driver
+from .models import BusLocation
+
+# 1. Driver Login View
+def driver_login_view(request):
+    if request.user.is_authenticated:
+        return redirect('driver_dashboard')
+        
+    error_message = None
     if request.method == 'POST':
-        try:
-            data = json.loads(request.body)
-            trip_id = data.get('trip_id')
-            latitude = data.get('latitude')
-            longitude = data.get('longitude')
-            speed = data.get('speed', 0.0)
-
-            if not trip_id or latitude is None or longitude is None:
-                return JsonResponse({'status': 'error', 'message': 'Missing fields'}, status=400)
-
-            # Check karein ke trip active hai ya nahi
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+        user = authenticate(request, username=username, password=password)
+        
+        if user is not None:
             try:
-                trip = Trip.objects.get(id=trip_id, is_active=True)
-            except Trip.DoesNotExist:
-                return JsonResponse({'status': 'error', 'message': 'Active Trip nahi mili'}, status=404)
+                driver = Driver.objects.get(user=user)
+                login(request, user)
+                return redirect('driver_dashboard')
+            except Driver.DoesNotExist:
+                if user.is_staff:
+                    login(request, user)
+                    return redirect('driver_dashboard')
+                error_message = "Aap ka account kisi Driver profile se linked nahi hai!"
+        else:
+            error_message = "Invalid Username or Password!"
+            
+    return render(request, 'tracking/driver_login.html', {'error': error_message})
 
-            # Location record insert karein
-            location_record = BusLocation.objects.create(
-                trip=trip,
-                latitude=float(latitude),
-                longitude=float(longitude),
-                speed=float(speed)
-            )
+# 2. Logout View
+def driver_logout_view(request):
+    logout(request)
+    return redirect('driver_login')
 
-            return JsonResponse({
-                'status': 'success', 
-                'message': 'Location updated successfully!',
-                'location_id': location_record.id
-            })
-
-        except Exception as e:
-            return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-    return JsonResponse({'status': 'error', 'message': 'Only POST allowed'}, status=405)
-
-from django.shortcuts import render
-
-# Driver Dashboard View
+# 3. Protected Driver Dashboard
+@login_required(login_url='driver_login')
 def driver_dashboard_view(request):
-    # Testing ke liye abhi hum direct template return kar rahe hain
-    # Baad mein isme active trip verification ka logic daal denge
-    return render(request, 'tracking/driver_dashboard.html')
+    driver = None
+    try:
+        driver = Driver.objects.get(user=request.user)
+    except Driver.DoesNotExist:
+        driver = Driver.objects.first()
 
-# Isay tracking/views.py ke top par imports mein check kar lein agar pehle se add na ho
-from django.shortcuts import get_object_or_404
+    active_trip = None
+    if driver:
+        active_trip = Trip.objects.filter(driver=driver, is_active=True).first()
+    
+    context = {
+        'driver': driver,
+        'active_trip': active_trip
+    }
+    return render(request, 'tracking/driver_dashboard.html', context)
 
-# Map page ko render karne ka view
+# 4. Map page ko render karne ka view
 def student_tracker_view(request, trip_id):
     return render(request, 'tracking/student_tracker.html', {'trip_id': trip_id})
 
-# Latest coordinates return karne wali API
+# 5. Latest coordinates return karne wali API
 def get_latest_location_api(request, trip_id):
-    # Active trip ki latest location record uthana
-    location_log = BusLocation.objects.filter(trip_id=trip_id).order_set().first() if hasattr(BusLocation.objects, 'order_set') else BusLocation.objects.filter(trip_id=trip_id).first()
-    
-    # Standard approach handling latest entry
     location_log = BusLocation.objects.filter(trip_id=trip_id).order_by('-timestamp').first()
 
     if location_log:
@@ -75,3 +78,27 @@ def get_latest_location_api(request, trip_id):
         })
     else:
         return JsonResponse({'status': 'error', 'message': 'No location history found for this trip'}, status=404)
+
+# 6. Location Update API (POST) for Driver App/Dashboard
+@csrf_exempt
+def update_location_api(request):
+    if request.method == 'POST':
+        try:
+            data = json.loads(request.body)
+            trip_id = data.get('trip_id')
+            latitude = data.get('latitude')
+            longitude = data.get('longitude')
+            speed = data.get('speed', 0.0)
+
+            trip = get_object_or_404(Trip, id=trip_id)
+            
+            BusLocation.objects.create(
+                trip=trip,
+                latitude=latitude,
+                longitude=longitude,
+                speed=speed
+            )
+            return JsonResponse({'status': 'success', 'message': 'Location logged successfully'})
+        except Exception as e:
+            return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
+    return JsonResponse({'status': 'error', 'message': 'Only POST method allowed'}, status=405)

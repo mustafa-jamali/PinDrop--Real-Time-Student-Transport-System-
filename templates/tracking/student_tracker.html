@@ -3,116 +3,151 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PinDrop - Live Bus Tracker</title>
-    <!-- Bootstrap 5 -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Leaflet Map CSS -->
+    <title>PinDrop - Live Student Tracker</title>
+    <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         #map {
-            height: 500px;
-            width: 100%;
+            height: 70vh;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .info-card {
+            background-color: #212529;
+            color: white;
             border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 15px;
         }
     </style>
 </head>
-<body class="bg-light">
-
+<body class="bg-dark text-white">
 <div class="container py-4">
+    <h2 class="text-warning fw-bold text-center mb-4">Live Bus Tracking & ETA</h2>
+    
     <div class="row">
-        <div class="col-10 text-center mx-auto mb-3">
-            <h2 class="text-primary fw-bold">Live Bus Tracking Dashboard</h2>
-            <p class="text-muted">Trip ID: <span id="tripIdText">{{ trip_id }}</span> | <span id="syncStatus" class="text-success fw-bold">Connecting...</span></p>
-        </div>
-    </div>
-
-    <div class="row">
-        <!-- Live Map Column -->
-        <div class="col-md-8 mb-4">
-            <div class="card shadow-sm p-2 bg-white">
-                <div id="map"></div>
-            </div>
-        </div>
-
-        <!-- Info Widget Column -->
+        <!-- Sidebar Info -->
         <div class="col-md-4">
-            <div class="card shadow-sm p-4 bg-white mb-3">
-                <h4 class="text-secondary fw-bold mb-3">Bus Details</h4>
-                <div class="mb-2 border-bottom pb-2">
-                    <span class="text-muted d-block">Current Speed</span>
-                    <h3 class="fw-bold text-dark mb-0"><span id="speedVal">0.0</span> <small class="fs-6 text-muted">km/h</small></h3>
-                </div>
-                <div class="mb-2 border-bottom pb-2">
-                    <span class="text-muted d-block">Last Sync Time</span>
-                    <span id="timeVal" class="fw-bold text-dark">-</span>
-                </div>
-                <div class="mb-0">
-                    <span class="text-muted d-block">Coordinates</span>
-                    <small id="coordsVal" class="text-muted">-</small>
-                </div>
+            <div class="info-card">
+                <h5 class="text-warning border-bottom pb-2 mb-3">Trip Information</h5>
+                <p><strong>Trip ID:</strong> <span id="trip-id">{{ trip_id }}</span></p>
+                <p><strong>Bus Speed:</strong> <span id="bus-speed">0.0</span> km/h</p>
+                <p><strong>Last Updated:</strong> <span id="last-update">--:--:--</span></p>
             </div>
+
+            <!-- ETA and Distance Card -->
+            <div class="info-card border border-warning">
+                <h5 class="text-warning border-bottom pb-2 mb-3">Your Proximity</h5>
+                <p><strong>Distance to Bus:</strong> <span id="distance-val" class="text-info fw-bold">Calculating...</span></p>
+                <p><strong>Estimated Arrival (ETA):</strong> <span id="eta-val" class="text-success fw-bold">Calculating...</span></p>
+            </div>
+        </div>
+
+        <!-- Map Area -->
+        <div class="col-md-8">
+            <div id="map"></div>
         </div>
     </div>
 </div>
 
-<!-- Leaflet Map JS -->
+<!-- Leaflet JS -->
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
     const tripId = "{{ trip_id }}";
-    
-    // Default Map Initialization (Centered on Hyderabad default coordinates)
-    // Map initial level par show hoga jab tak backend se actual data na mile
-    let map = L.map('map').setView([25.3960, 68.3578], 14);
+    let map = L.map('map').setView([25.396, 68.377], 13); // Default Hyderabad View
 
-    // OpenStreetMap tiles layer add karna
+    // Leaflet OpenStreetMap tiles
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
     }).addTo(map);
 
-    // Bus ki marker place holder
-    let busMarker = L.marker([25.3960, 68.3578]).addTo(map)
-        .bindPopup('<b>PinDrop Bus</b><br>Tracking active.').openPopup();
+    let busMarker = null;
+    let studentMarker = null;
+    let studentCoords = null;
 
-    function fetchLiveLocation() {
-        fetch(`/tracking/api/location/latest/${tripId}/`)
-        .then(response => response.json())
-        .then(data => {
-            if(data.status === 'success') {
-                const lat = data.latitude;
-                const lng = data.longitude;
-                const speed = data.speed;
-                const time = data.timestamp;
-
-                // Marker ki position map par live smooth update karna
-                const newLatLng = new L.LatLng(lat, lng);
-                busMarker.setLatLng(newLatLng);
-                
-                // Map auto-center on bus movement
-                map.panTo(newLatLng);
-
-                // UI widget cards updates
-                document.getElementById('speedVal').innerText = parseFloat(speed).toFixed(1);
-                document.getElementById('timeVal').innerText = time;
-                document.getElementById('coordsVal').innerText = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-                
-                document.getElementById('syncStatus').innerText = "Live Synchronized";
-                document.getElementById('syncStatus').classList.replace('text-danger', 'text-success');
-            }
-        })
-        .catch(err => {
-            console.error("Tracking error:", err);
-            document.getElementById('syncStatus').innerText = "Signal Lost / Offline";
-            document.getElementById('syncStatus').classList.replace('text-success', 'text-danger');
+    // 1. Student ki apni location fetch karna
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(position => {
+            studentCoords = {
+                lat: position.coords.latitude,
+                lng: position.coords.longitude
+            };
+            
+            // Student ke liye Blue Circle Marker
+            studentMarker = L.circleMarker([studentCoords.lat, studentCoords.lng], {
+                color: 'blue',
+                fillColor: '#30f',
+                fillOpacity: 0.5,
+                radius: 10
+            }).addTo(map).bindPopup("Your Location").openPopup();
+            
+            // Map view adjust karna
+            map.setView([studentCoords.lat, studentCoords.lng], 14);
+        }, error => {
+            console.error("Error getting student location:", error);
         });
     }
 
-    // Har 5 seconds baad database se fresh entry call karega
+    // 2. Haversine Formula (Distance Calculate karne ke liye)
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371; // Earth Radius in KM
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = 
+            Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c; // Distance in KM
+    }
+
+    // 3. ETA Calculate karna based on distance and average speed
+    function calculateETA(distanceKM, speedKMH) {
+        // Agar bus khari hui hai (speed < 5 km/h) toh calculation ke liye average city speed (25 km/h) use karenge
+        const speedToUse = speedKMH > 5 ? speedKMH : 25; 
+        const timeHours = distanceKM / speedToUse;
+        const timeMinutes = Math.round(timeHours * 60);
+        return timeMinutes;
+    }
+
+    // 4. Live Bus Location fetch karna
+    function fetchLiveLocation() {
+        fetch(`/tracking/api/location/latest/${tripId}/`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    const busLat = parseFloat(data.latitude);
+                    const busLng = parseFloat(data.longitude);
+                    const speed = parseFloat(data.speed);
+
+                    // Map par update karna
+                    document.getElementById('bus-speed').innerText = speed.toFixed(1);
+                    document.getElementById('last-update').innerText = data.timestamp;
+
+                    if (busMarker) {
+                        busMarker.setLatLng([busLat, busLng]);
+                    } else {
+                        // Red marker bus ke liye
+                        busMarker = L.marker([busLat, busLng]).addTo(map).bindPopup("Bus Location").openPopup();
+                    }
+
+                    // Distance aur ETA calculate karna agar student location available ho
+                    if (studentCoords) {
+                        const distance = calculateDistance(studentCoords.lat, studentCoords.lng, busLat, busLng);
+                        const eta = calculateETA(distance, speed);
+
+                        document.getElementById('distance-val').innerText = `${distance.toFixed(2)} KM`;
+                        document.getElementById('eta-val').innerText = `${eta} Mins`;
+                    }
+                }
+            })
+            .catch(err => console.error("Error fetching live data:", err));
+    }
+
+    // Har 5 seconds baad bus ki live location pull karna
     setInterval(fetchLiveLocation, 5000);
-    
-    // First load execution
-    fetchLiveLocation();
 </script>
 </body>
 </html>

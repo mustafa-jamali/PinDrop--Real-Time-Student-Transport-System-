@@ -134,3 +134,22 @@ def parent_dashboard_view(request):
         'active_trip': active_trip,
     }
     return render(request, 'tracking/parent_dashboard.html', context)
+
+from django.db.models import Count
+from django.contrib.admin.views.decorators import staff_member_required
+
+# 9. Central Admin Dashboard View
+@staff_member_required(login_url='driver_login') # Staff/Admin users ke liye secure bypass
+def admin_dashboard_view(request):
+    # Total stats calculate karna analytics cards ke liye
+    total_trips_count = Trip.objects.count()
+    active_trips = Trip.objects.filter(is_active=True).select_related('route', 'bus', 'driver__user')
+    active_trips_count = active_trips.count()
+    
+    # Context data pass karna template ko
+    context = {
+        'total_trips': total_trips_count,
+        'active_trips_count': active_trips_count,
+        'active_trips': active_trips,
+    }
+    return render(request, 'tracking/admin_dashboard.html', context)

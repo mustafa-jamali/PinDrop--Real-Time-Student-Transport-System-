@@ -14,4 +14,6 @@ urlpatterns = [
 
     path('parent/login/', views.parent_login_view, name='parent_login'),
     path('parent/dashboard/', views.parent_dashboard_view, name='parent_dashboard'),
+
+    path('admin/analytics/', views.admin_dashboard_view, name='admin_analytics_dashboard'),
 ]

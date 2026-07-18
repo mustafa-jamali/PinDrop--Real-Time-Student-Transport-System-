@@ -20,12 +20,27 @@
             padding: 15px;
             margin-bottom: 15px;
         }
+        @keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.6; }
+    100% { opacity: 1; }
+}
+.animate-pulse {
+    animation: pulse 2s infinite;
+}
     </style>
 </head>
 <body class="bg-dark text-white">
 <div class="container py-4">
     <h2 class="text-warning fw-bold text-center mb-4">Live Bus Tracking & ETA</h2>
+    <div class="container py-4">
+    <h2 class="text-warning fw-bold text-center mb-4">Live Bus Tracking & ETA</h2>
     
+    <!-- Geofencing Alert Container -->
+    <div id="geofence-alert" class="mb-3"></div>
+    
+    <div class="row">
+        <!-- Baki ka sidebar aur map area code yahan wese hi rahega -->
     <div class="row">
         <!-- Sidebar Info -->
         <div class="col-md-4">
@@ -67,29 +82,29 @@
     let studentMarker = null;
     let studentCoords = null;
 
-    // 1. Student ki apni location fetch karna
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(position => {
-            studentCoords = {
-                lat: position.coords.latitude,
-                lng: position.coords.longitude
-            };
-            
-            // Student ke liye Blue Circle Marker
-            studentMarker = L.circleMarker([studentCoords.lat, studentCoords.lng], {
-                color: 'blue',
-                fillColor: '#30f',
-                fillOpacity: 0.5,
-                radius: 10
-            }).addTo(map).bindPopup("Your Location").openPopup();
-            
-            // Map view adjust karna
-            map.setView([studentCoords.lat, studentCoords.lng], 14);
-        }, error => {
-            console.error("Error getting student location:", error);
-        });
-    }
+  // Distance aur ETA calculate karna agar student location available ho
+if (studentCoords) {
+    const distance = calculateDistance(studentCoords.lat, studentCoords.lng, busLat, busLng);
+    const eta = calculateETA(distance, speed);
 
+    document.getElementById('distance-val').innerText = `${distance.toFixed(2)} KM`;
+    document.getElementById('eta-val').innerText = `${eta} Mins`;
+
+    // --- GEOFENCING & ALERTS LOGIC ---
+    const alertDiv = document.getElementById('geofence-alert');
+    if (distance <= 1.0) {
+        // Agar bus 1KM ya usse qareeb hai
+        alertDiv.innerHTML = `
+            <div class="alert alert-warning alert-dismissible fade show border border-warning animate-pulse" role="alert">
+                <strong>⚠️ Bus Approaching!</strong> Aapki van/bus <strong>${distance.toFixed(2)} KM</strong> ki doori par hai. Tayyar ho jayein!
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        `;
+    } else {
+        // Agar bus 1KM se door chali jaye ya abhi door ho
+        alertDiv.innerHTML = '';
+    }
+}
     // 2. Haversine Formula (Distance Calculate karne ke liye)
     function calculateDistance(lat1, lon1, lat2, lon2) {
         const R = 6371; // Earth Radius in KM

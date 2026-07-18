@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PinDrop - Parent Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-dark text-white">
+<nav class="navbar navbar-dark bg-secondary px-4 shadow">
+    <span class="navbar-brand fw-bold text-info">PinDrop Parents Portal</span>
+    <a href="{% url 'driver_logout' %}" class="btn btn-sm btn-danger">Logout</a>
+</nav>
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card bg-secondary text-white p-4 shadow border-0 mb-4">
+                <h4 class="text-warning fw-bold mb-3">Child's Van / Bus Status</h4>
+                
+                {% if active_trip %}
+                    <div class="p-3 bg-dark rounded border border-success mb-3">
+                        <p class="mb-1"><strong>Route:</strong> {{ active_trip.route.name|default:"Latifabad Route" }}</p>
+                        <p class="mb-1"><strong>Bus No:</strong> {{ active_trip.bus.bus_number|default:"Ka_1234" }}</p>
+                        <p class="mb-0"><strong>Status:</strong> <span class="text-success fw-bold">On Journey (Live)</span></p>
+                    </div>
+                    <a href="{% url 'student_tracker' active_trip.id %}" class="btn btn-info text-white fw-bold w-100">
+                        Track Live Location
+                    </a>
+                {% else %}
+                    <div class="p-3 bg-dark rounded border border-danger text-center">
+                        <p class="mb-0 text-muted">Bus is currently inactive or journey hasn't started yet.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

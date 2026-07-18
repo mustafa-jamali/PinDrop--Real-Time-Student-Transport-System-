@@ -102,3 +102,35 @@ def update_location_api(request):
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
     return JsonResponse({'status': 'error', 'message': 'Only POST method allowed'}, status=405)
+
+# 7. Parent Login View
+def parent_login_view(request):
+    if request.user.is_authenticated and not hasattr(request.user, 'driver'):
+        return redirect('parent_dashboard')
+        
+    error_message = None
+    if request.method == 'POST':
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+        user = authenticate(request, username=username, password=password)
+        
+        if user is not None:
+            # Yahan hum assume kar rahe hain ke Parent profile linked hai ya student ke credentials hain
+            login(request, user)
+            return redirect('parent_dashboard')
+        else:
+            error_message = "Invalid Username or Password!"
+            
+    return render(request, 'tracking/parent_login.html', {'error': error_message})
+
+# 8. Parent Dashboard View
+@login_required(login_url='parent_login')
+def parent_dashboard_view(request):
+    # Yahan hum bache ki active trip details fetch karenge
+    # For now, testing ke liye hum database se pehli active trip utha lete hain
+    active_trip = Trip.objects.filter(is_active=True).first()
+    
+    context = {
+        'active_trip': active_trip,
+    }
+    return render(request, 'tracking/parent_dashboard.html', context)

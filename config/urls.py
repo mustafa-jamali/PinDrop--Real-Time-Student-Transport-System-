@@ -18,14 +18,17 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.views.generic import RedirectView  # Redirect ke liye import karein
+from django.views.generic import TemplateView  # Yeh line add karein
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('attendance/', include('attendance.urls')),
     path('tracking/', include('tracking.urls')),
-    # Baki apps ke urls yahan aayenge
+    
+    # Root URL (/) ko direct tracking/driver/login/ ya admin panel par redirect karne ke liye:
+    path('', TemplateView.as_view(template_name='testing_gateway.html'), name='testing_gateway'),
 ]
 
-# Media files serving for development
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
